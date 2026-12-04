@@ -1,0 +1,34 @@
+name: Release
+
+# Publishes the sample distribution through the reusable publish workflow. A push to master
+# publishes X.Y.Z.devN to TestPyPI; a vX.Y.Z tag publishes X.Y.Z after the required reviewer of
+# the release environment approves. The publish workflow refuses a tag that is not reachable
+# from master or that disagrees with the version source before anything is built. The index is
+# a workflow input: this repository stands TestPyPI in for PyPI, so no sample reaches PyPI.
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the sample distribution
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      project-path: samples/python
+      index: testpypi
+      expected-packages: "sample_core,sample_greeter,sample_stats"
+      required-files: |
+        sample_core/data/words.txt
+        sample_greeter/templates/greeting.txt

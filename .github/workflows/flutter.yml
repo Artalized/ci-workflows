@@ -1,0 +1,77 @@
+name: Flutter
+
+# Reusable checks for a Flutter project: dart analyze and flutter test, each its own job.
+
+on:
+  workflow_call:
+    inputs:
+      project-path:
+        description: Directory of the Flutter project (the one holding pubspec.yaml), relative to the repository root.
+        type: string
+        default: "."
+      flutter-version:
+        description: Flutter SDK version to install.
+        type: string
+        default: "3.47.0"
+      flutter-channel:
+        description: Flutter release channel of that version.
+        type: string
+        default: "stable"
+      analyze-args:
+        description: Arguments appended to dart analyze.
+        type: string
+        default: ""
+      test-args:
+        description: Arguments appended to flutter test.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Dart analyze
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.project-path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ inputs.flutter-version }}
+          channel: ${{ inputs.flutter-channel }}
+          cache: false
+      - run: flutter pub get
+      - name: dart analyze
+        env:
+          ANALYZE_ARGS: ${{ inputs.analyze-args }}
+        run: dart analyze $ANALYZE_ARGS
+
+  test:
+    name: Flutter test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.project-path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ inputs.flutter-version }}
+          channel: ${{ inputs.flutter-channel }}
+          cache: false
+      - run: flutter pub get
+      - name: flutter test
+        env:
+          TEST_ARGS: ${{ inputs.test-args }}
+        run: flutter test $TEST_ARGS

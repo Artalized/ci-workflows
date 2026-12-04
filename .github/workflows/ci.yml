@@ -1,0 +1,63 @@
+name: CI
+
+# The repository's own checks: every push to any branch and every pull request calls the
+# reusable workflows on the sample projects and on this repository's own tooling.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tooling:
+    name: Tooling scripts
+    permissions:
+      contents: read
+    uses: ./.github/workflows/python.yml
+    with:
+      project-path: "."
+      ruff-paths: "scripts tests"
+      mypy-paths: "scripts"
+
+  sample-python:
+    name: Sample Python project
+    permissions:
+      contents: read
+    uses: ./.github/workflows/python.yml
+    with:
+      project-path: samples/python
+      mypy-paths: "packages tests"
+
+  sample-flutter:
+    name: Sample Flutter project
+    permissions:
+      contents: read
+    uses: ./.github/workflows/flutter.yml
+    with:
+      project-path: samples/flutter
+
+  sample-build:
+    name: Sample distribution
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yml
+    with:
+      project-path: samples/python
+      expected-packages: "sample_core,sample_greeter,sample_stats"
+      required-files: |
+        sample_core/data/words.txt
+        sample_greeter/templates/greeting.txt
+
+  dco:
+    name: DCO
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/dco.yml

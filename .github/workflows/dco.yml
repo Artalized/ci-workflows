@@ -1,0 +1,52 @@
+name: DCO
+
+# Reusable Developer Certificate of Origin check: every non-merge commit a pull request adds
+# must carry a Signed-off-by trailer matching its author. Merge commits and the allowlisted bot
+# accounts (dependabot[bot], github-actions[bot]) are exempt. The check runs only for pull
+# request events; for any other event the job is skipped.
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: Python version that runs the check script.
+        type: string
+        default: "3.12"
+      uv-version:
+        description: Version of uv to install.
+        type: string
+        default: "0.12.1"
+
+permissions:
+  contents: read
+
+jobs:
+  signoff:
+    name: Signed-off-by trailers
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The check script lives in the repository that holds this workflow, at the exact commit
+      # of the called workflow; the caller's checkout above does not contain it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .ci-tooling
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ inputs.uv-version }}
+          python-version: ${{ inputs.python-version }}
+          enable-cache: false
+      - name: Check the sign-off of every commit the pull request adds
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: uv run --no-project python .ci-tooling/scripts/check_dco.py --root . "$BASE_SHA..$HEAD_SHA"

@@ -1,0 +1,38 @@
+# A sample multi-package distribution: three importable packages, bundled package data and two
+# console entry points are built into ONE wheel and ONE sdist. The reusable build workflow is
+# proven on it. The packages live under packages/ and are listed explicitly, so nothing outside
+# the declared set (tests, caches, version-control files) can reach the wheel.
+[project]
+name = "sample-suite"
+version = "0.1.0"
+requires-python = ">=3.12"
+description = "Sample multi-package distribution used to prove the reusable CI workflows"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+sample-greet = "sample_greeter.cli:main"
+sample-stats = "sample_stats.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "packages/core/sample_core",
+    "packages/greeter/sample_greeter",
+    "packages/stats/sample_stats",
+]
+exclude = ["**/__pycache__", "**/*.pyc"]
+
+[tool.hatch.build.targets.sdist]
+include = ["packages", "tests", "pyproject.toml", "README.md"]
+exclude = ["**/__pycache__", "**/*.pyc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["packages/core", "packages/greeter", "packages/stats"]

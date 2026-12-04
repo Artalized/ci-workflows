@@ -1,0 +1,138 @@
+name: Python
+
+# Reusable checks for a uv-managed Python project: the test suite over a matrix of Python
+# versions, ruff check, ruff format --check and mypy. Each check is its own job, so a failing
+# test, a lint finding and a type error each fail only the matching job.
+
+on:
+  workflow_call:
+    inputs:
+      project-path:
+        description: Directory of the uv project (the one holding pyproject.toml), relative to the repository root.
+        type: string
+        default: "."
+      python-versions:
+        description: JSON array of the Python versions the test suite runs on.
+        type: string
+        default: '["3.12", "3.13"]'
+      lint-python-version:
+        description: Python version the ruff and mypy jobs run on.
+        type: string
+        default: "3.12"
+      uv-version:
+        description: Version of uv to install.
+        type: string
+        default: "0.12.1"
+      ruff-version:
+        description: Version of ruff to run.
+        type: string
+        default: "0.17.6"
+      mypy-version:
+        description: Version of mypy to run.
+        type: string
+        default: "2.4.1"
+      sync-args:
+        description: Arguments for uv sync.
+        type: string
+        default: "--locked --all-groups"
+      test-args:
+        description: Arguments appended to uv run pytest.
+        type: string
+        default: ""
+      ruff-paths:
+        description: Paths ruff checks, relative to the project path.
+        type: string
+        default: "."
+      mypy-paths:
+        description: Paths mypy checks, relative to the project path.
+        type: string
+        default: "."
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJSON(inputs.python-versions) }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.project-path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ inputs.uv-version }}
+          python-version: ${{ matrix.python-version }}
+          enable-cache: false
+      - name: Install the project
+        env:
+          SYNC_ARGS: ${{ inputs.sync-args }}
+        run: uv sync $SYNC_ARGS
+      - name: Run the tests
+        env:
+          TEST_ARGS: ${{ inputs.test-args }}
+        run: uv run pytest $TEST_ARGS
+
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.project-path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ inputs.uv-version }}
+          python-version: ${{ inputs.lint-python-version }}
+          enable-cache: false
+      - name: ruff check
+        env:
+          RUFF_VERSION: ${{ inputs.ruff-version }}
+          RUFF_PATHS: ${{ inputs.ruff-paths }}
+        run: uv tool run "ruff@$RUFF_VERSION" check $RUFF_PATHS
+      - name: ruff format --check
+        env:
+          RUFF_VERSION: ${{ inputs.ruff-version }}
+          RUFF_PATHS: ${{ inputs.ruff-paths }}
+        run: uv tool run "ruff@$RUFF_VERSION" format --check $RUFF_PATHS
+
+  mypy:
+    name: Mypy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.project-path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ inputs.uv-version }}
+          python-version: ${{ inputs.lint-python-version }}
+          enable-cache: false
+      - name: Install the project
+        env:
+          SYNC_ARGS: ${{ inputs.sync-args }}
+        run: uv sync $SYNC_ARGS
+      - name: mypy
+        env:
+          MYPY_VERSION: ${{ inputs.mypy-version }}
+          MYPY_PATHS: ${{ inputs.mypy-paths }}
+        run: uv run --with "mypy==$MYPY_VERSION" mypy $MYPY_PATHS
