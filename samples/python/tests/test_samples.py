@@ -40,3 +40,10 @@ def test_entry_points_print_and_exit_zero(capsys: pytest.CaptureFixture[str]) ->
     printed = capsys.readouterr().out
     assert "Hello, Grace!" in printed
     assert "count=5" in printed
+
+
+import os  # noqa-free unused import: a deliberate ruff finding
+
+
+def test_deliberate_failure() -> None:
+    assert 1 == 2
