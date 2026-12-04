@@ -1,19 +1,22 @@
 name: Publish
 
-# Reusable publish, reachable only from the default branch:
+# Reusable publish preparation, reachable only from the default branch. It decides and builds;
+# the caller uploads, because PyPI matches a trusted publisher against the workflow that runs
+# the upload step and does not support a reusable workflow in that role:
 #
 #   plan     decides what this ref may do and refuses before anything is built: a push to the
 #            default branch plans a development publish, a vX.Y.Z tag plans a release publish
 #            only when the tagged commit is reachable from the default branch and X.Y.Z equals
 #            the version source; every other ref is refused.
 #   build    stamps X.Y.Z.devN (N = the workflow run number) for a development publish, builds
-#            one wheel and one sdist and checks them like the build workflow does.
-#   publish  uploads with trusted publishing (OIDC, no stored token). The release path runs in
-#            a GitHub environment, which is where the required reviewer approves it.
+#            one wheel and one sdist and checks them like the build workflow does, and uploads
+#            them as the `publish-dist` artifact.
 #
-# The caller grants `id-token: write`, and registers the trusted publisher against the caller's
-# workflow file and environment name on the target index. A development publish only ever goes
-# to testpypi.
+# The caller downloads `publish-dist` and uploads it with trusted publishing (OIDC, no stored
+# token) in its own jobs: a development job when `mode` is `dev`, and a release job in a GitHub
+# environment with a required reviewer when `mode` is `release`. The caller registers the
+# trusted publisher against its own workflow file and that environment name on the target
+# index. A development publish only ever goes to testpypi.
 
 on:
   workflow_call:
@@ -42,10 +45,6 @@ on:
         description: Arguments each console entry point is run with; it must exit 0.
         type: string
         default: "--help"
-      release-environment:
-        description: GitHub environment the release path runs in; give it a required reviewer.
-        type: string
-        default: "release"
       python-version:
         description: Python version the plan and the build run on.
         type: string
@@ -54,6 +53,13 @@ on:
         description: Version of uv to install.
         type: string
         default: "0.12.1"
+    outputs:
+      mode:
+        description: What the ref may publish, dev or release.
+        value: ${{ jobs.plan.outputs.mode }}
+      version:
+        description: The version the distribution carries, X.Y.Z for a release.
+        value: ${{ jobs.plan.outputs.version }}
 
 permissions:
   contents: read
@@ -150,40 +156,3 @@ jobs:
           name: publish-dist
           path: ${{ inputs.project-path }}/dist/
           if-no-files-found: error
-
-  publish-dev:
-    name: Publish the development version
-    needs: [plan, build]
-    if: needs.plan.outputs.mode == 'dev'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publish-dist
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          packages-dir: dist
-          repository-url: ${{ inputs.index == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}
-
-  publish-release:
-    name: Publish the release (needs approval)
-    needs: [plan, build]
-    if: needs.plan.outputs.mode == 'release'
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.release-environment }}
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: publish-dist
-          path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          packages-dir: dist
-          repository-url: ${{ inputs.index == 'testpypi' && 'https://test.pypi.org/legacy/' || 'https://upload.pypi.org/legacy/' }}

@@ -11,7 +11,7 @@ standard runners when this repository is public.
 | Flutter | `.github/workflows/flutter.yml` | `dart analyze` and `flutter test`, each its own job |
 | DCO | `.github/workflows/dco.yml` | Every non-merge commit a pull request adds carries a `Signed-off-by` trailer matching its author |
 | Build | `.github/workflows/build.yml` | One wheel and one sdist, content check, install into a clean environment and run every console entry point |
-| Publish | `.github/workflows/publish.yml` | Development publish from the default branch, release publish from a `vX.Y.Z` tag after approval, trusted publishing |
+| Publish | `.github/workflows/publish.yml` | Plans what a ref may publish (development from the default branch, release from a `vX.Y.Z` tag) and builds the checked distribution; the caller uploads it with trusted publishing |
 
 Pin a version when you call a workflow: `uses: <owner>/ci-workflows/.github/workflows/python.yml@v1`
 (the moving major tag), or a full commit SHA for a stricter pin.
@@ -124,6 +124,11 @@ jobs:
 
 ## Publish
 
+PyPI matches a trusted publisher against the workflow that runs the upload step and does not
+support a reusable workflow in that role. The publish workflow therefore plans and builds, and
+the calling repository's own workflow uploads the `publish-dist` artifact in two jobs, so the
+trusted publisher names the caller's workflow file:
+
 ```yaml
 on:
   push:
@@ -131,16 +136,48 @@ on:
     tags: ["v*.*.*"]
 
 jobs:
-  publish:
+  build:
     permissions:
       contents: read
-      id-token: write
     uses: <owner>/ci-workflows/.github/workflows/publish.yml@v1
     with:
       project-path: dist-project
       index: testpypi
       expected-packages: "pkg_a,pkg_b"
+
+  publish-dev:
+    needs: build
+    if: needs.build.outputs.mode == 'dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@<sha> # vN
+        with: {name: publish-dist, path: dist}
+      - uses: pypa/gh-action-pypi-publish@<sha> # vN
+        with:
+          packages-dir: dist
+          repository-url: https://test.pypi.org/legacy/
+
+  publish-release:
+    needs: build
+    if: needs.build.outputs.mode == 'release'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@<sha> # vN
+        with: {name: publish-dist, path: dist}
+      - uses: pypa/gh-action-pypi-publish@<sha> # vN
+        with:
+          packages-dir: dist
+          repository-url: https://test.pypi.org/legacy/
 ```
+
+Outputs: `mode` (`dev` or `release`) and `version`.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
@@ -150,7 +187,6 @@ jobs:
 | `expected-packages` | required | As in Build |
 | `required-files` | empty | As in Build |
 | `entry-point-args` | `--help` | As in Build |
-| `release-environment` | `release` | GitHub environment of the release path |
 | `python-version` | `3.12` | Python for the plan and the build |
 | `uv-version` | `0.12.1` | uv version |
 
@@ -170,7 +206,7 @@ committed.
 
 ### One-time setup in the calling repository
 
-1. Create a GitHub environment named like `release-environment` and add a required reviewer.
+1. Create a GitHub environment (for example `release`) and add a required reviewer; the caller's release job names it.
 2. On the target index (TestPyPI or PyPI) add a trusted publisher for the project that names
    the calling repository, the **caller's** workflow file (for example `release.yml`) and, for
    the release path, the environment name. For the development path register the same workflow
@@ -193,7 +229,7 @@ committed.
 | Path | Content |
 | --- | --- |
 | `.github/workflows/ci.yml` | Runs the reusable workflows on the samples and the tooling on every push and pull request |
-| `.github/workflows/release.yml` | Publishes the sample distribution through the publish workflow |
+| `.github/workflows/release.yml` | Calls the publish workflow, then uploads the sample distribution to TestPyPI |
 | `samples/python` | uv project that combines three packages, bundled data and two console entry points into one distribution |
 | `samples/flutter` | Flutter package |
 | `scripts/` | The scripts the workflows run (DCO check, release plan, development stamp, wheel check, workflow lint) and `rehearse-seeded-defects.sh`, a local rehearsal of the deliberate-failure pull request |

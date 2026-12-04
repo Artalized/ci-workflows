@@ -94,3 +94,11 @@ def test_entry_point_args_are_passed_as_one_attached_value() -> None:
         text = (WORKFLOWS / name).read_text(encoding="utf-8")
         assert '--entry-point-args="$ENTRY_POINT_ARGS"' in text, name
         assert '--entry-point-args "$ENTRY_POINT_ARGS"' not in text, name
+
+
+def test_the_reusable_publish_workflow_never_uploads() -> None:
+    # PyPI does not support a reusable workflow as the trusted publisher, so the upload step and
+    # the id-token permission belong to the calling workflow, never to publish.yml.
+    text = (WORKFLOWS / "publish.yml").read_text(encoding="utf-8")
+    assert "id-token" not in text
+    assert "gh-action-pypi-publish" not in text
