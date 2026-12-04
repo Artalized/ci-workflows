@@ -85,3 +85,12 @@ def test_a_called_reusable_workflow_must_be_pinned_unless_local() -> None:
 
 def test_the_repository_workflows_pass_their_own_rules() -> None:
     assert check_workflows.main([str(WORKFLOWS)]) == 0
+
+
+def test_entry_point_args_are_passed_as_one_attached_value() -> None:
+    # A value that starts with "--" (the default is "--help") is parsed as a flag by argparse
+    # when passed as a separate word, so the workflows must attach it with "=".
+    for name in ("build.yml", "publish.yml"):
+        text = (WORKFLOWS / name).read_text(encoding="utf-8")
+        assert '--entry-point-args="$ENTRY_POINT_ARGS"' in text, name
+        assert '--entry-point-args "$ENTRY_POINT_ARGS"' not in text, name

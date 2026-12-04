@@ -80,7 +80,7 @@ jobs:
           uv run --no-project python .ci-tooling/scripts/check_wheel.py \
             --dist-dir "$PROJECT_PATH/dist" \
             --expected-packages "$EXPECTED_PACKAGES" \
-            --entry-point-args "$ENTRY_POINT_ARGS" \
+            --entry-point-args="$ENTRY_POINT_ARGS" \
             "${require_args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
